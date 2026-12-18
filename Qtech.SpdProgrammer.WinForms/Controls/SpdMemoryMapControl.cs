@@ -44,10 +44,11 @@ public sealed class SpdMemoryMapControl : UserControl
         root.Controls.Add(hdr, 0, 0);
 
         // Controls row
-        var ctrlRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, AutoSize = true };
+        var ctrlRow = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, AutoSize = true };
         ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110f));
-        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130f));
+        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 105f));
+        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 125f));
+        ctrlRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155f));
         _sourceCombo = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
         _sourceCombo.Items.AddRange(["Candidate", "Readback", "Imported file", "SPD Viewer"]);
         _sourceCombo.SelectedIndex = 0;
@@ -56,9 +57,12 @@ public sealed class SpdMemoryMapControl : UserControl
         openBtn.Click += (_, _) => OpenBin();
         var viewerBtn = QtechTheme.PrimaryButton("Use SPD Viewer"); viewerBtn.Dock = DockStyle.Fill;
         viewerBtn.Click += (_, _) => UseViewer();
+        var exportTxtBtn = QtechTheme.PrimaryButton("Export 512-Byte TXT"); exportTxtBtn.Dock = DockStyle.Fill;
+        exportTxtBtn.Click += (_, _) => Export512ByteTxt();
         ctrlRow.Controls.Add(_sourceCombo, 0, 0);
         ctrlRow.Controls.Add(openBtn, 1, 0);
         ctrlRow.Controls.Add(viewerBtn, 2, 0);
+        ctrlRow.Controls.Add(exportTxtBtn, 3, 0);
         root.Controls.Add(ctrlRow, 0, 1);
 
         _summaryLbl = QtechTheme.SubLabel("No SPD image loaded. Generate a reference or import a BIN.");
@@ -341,5 +345,43 @@ public sealed class SpdMemoryMapControl : UserControl
             return;
         }
         SetImage(data, "SPD Viewer", name ?? "SPD Viewer", null);
+    }
+
+    private void Export512ByteTxt()
+    {
+        if (_activeData is null)
+        {
+            MessageBox.Show(this, "Generate or import a 512-byte SPD image first.", "No SPD Image", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        using var dlg = new SaveFileDialog
+        {
+            Title = "Export Complete 512-Byte SPD Report",
+            FileName = "qtech_spd_512_report.txt",
+            Filter = "Text Report (*.txt)|*.txt"
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            if (File.Exists(dlg.FileName))
+                throw new IOException("Refusing to overwrite existing report: " + dlg.FileName);
+            string sourceName = _sourceCombo.SelectedItem?.ToString() ?? "SPD Image";
+            string content;
+            if (_activeData[2] == SpdConstants.Ddr4MemoryType)
+            {
+                try { content = PythonEncoderBridge.DecodeImage(_activeData, sourceName).Complete512ByteTxtReport; }
+                catch { content = PythonEncoderBridge.BuildFallback512ByteTxtReport(_activeData, sourceName); }
+            }
+            else
+            {
+                content = PythonEncoderBridge.BuildFallback512ByteTxtReport(_activeData, sourceName);
+            }
+            File.WriteAllText(dlg.FileName, content);
+            MessageBox.Show(this, $"512-byte report exported:\r\n{dlg.FileName}", "Export Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Export Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 }

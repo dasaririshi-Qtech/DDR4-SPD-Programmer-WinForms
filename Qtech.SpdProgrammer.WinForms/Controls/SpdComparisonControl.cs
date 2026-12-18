@@ -70,7 +70,7 @@ public sealed class SpdComparisonControl : UserControl
         _table.Columns.Add("Bits", "Changed Bits");
         _table.SelectionChanged += (_, _) =>
         {
-            if (_table.CurrentRow?.Tag is int addr) _addrInput.Value = addr;
+            if (_table.CurrentRow?.Tag is int addr && _addrInput is not null) _addrInput.Value = addr;
         };
         root.Controls.Add(_table, 0, 3);
 

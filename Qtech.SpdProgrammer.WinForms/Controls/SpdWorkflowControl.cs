@@ -72,9 +72,13 @@ public sealed class SpdWorkflowControl : UserControl
     private readonly Button _toggleDraftBtn;
     private readonly Panel _draftScrollPanel;
 
+    private readonly Button _decodeBtn;
+    private readonly Button _crcBtn;
+    private readonly Button _exportReportBtn;
     private byte[]? _candidateImage;
     private byte[]? _readbackImage;
     private string? _readbackName;
+    private DecoderBridgeResult? _lastDecodeResult;
 
     public SpdWorkflowControl()
     {
@@ -242,19 +246,25 @@ public sealed class SpdWorkflowControl : UserControl
         decBtns.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
         var refreshDecBtn = QtechTheme.PrimaryButton("Refresh Imported SPD");
         refreshDecBtn.Dock = DockStyle.Fill;
-        refreshDecBtn.Click += (_, _) => RefreshDecoderPreview();
+        refreshDecBtn.Click += (_, _) => RunIndependentDecoder();
+        _decodeBtn = QtechTheme.PrimaryButton("Decode SPD", enabled: false);
+        _decodeBtn.Dock = DockStyle.Fill;
+        _decodeBtn.Click += (_, _) => RunIndependentDecoder();
+        _crcBtn = QtechTheme.PrimaryButton("Validate CRC", enabled: false);
+        _crcBtn.Dock = DockStyle.Fill;
+        _crcBtn.Click += (_, _) => ValidateDecoderCrc();
+        _exportReportBtn = QtechTheme.PrimaryButton("Export Report", enabled: false);
+        _exportReportBtn.Dock = DockStyle.Fill;
+        _exportReportBtn.Click += (_, _) => ExportDecoderReport();
         decBtns.Controls.Add(refreshDecBtn, 0, 0);
-        var decodeDis = QtechTheme.PrimaryButton("Decode SPD (Pending)", enabled: false); decodeDis.Dock = DockStyle.Fill;
-        var crcDis = QtechTheme.PrimaryButton("Validate CRC (Pending)", enabled: false); crcDis.Dock = DockStyle.Fill;
-        var expDis = QtechTheme.PrimaryButton("Export Report (Pending)", enabled: false); expDis.Dock = DockStyle.Fill;
-        decBtns.Controls.Add(decodeDis, 1, 0);
-        decBtns.Controls.Add(crcDis, 0, 1);
-        decBtns.Controls.Add(expDis, 1, 1);
+        decBtns.Controls.Add(_decodeBtn, 1, 0);
+        decBtns.Controls.Add(_crcBtn, 0, 1);
+        decBtns.Controls.Add(_exportReportBtn, 1, 1);
         rightLayout.Controls.Add(decBtns, 0, 0);
 
         _decoderPreview = QtechTheme.MonoReadOnlyBox();
         _decoderPreview.Dock = DockStyle.Fill;
-        _decoderPreview.Text = "No SPD image loaded. Import a raw 512-byte BIN below.\r\nIndependent JEDEC decoding (Engineer 2) is pending integration.";
+        _decoderPreview.Text = "No SPD image loaded. Generate Reference SPD or import a 512-byte BIN.\r\nEngineer 2 independent Decoder ready (offline only, not production approved).";
         rightLayout.Controls.Add(_decoderPreview, 0, 1);
 
         _readbackSource = QtechTheme.SubLabel("Readback image: Not loaded");
@@ -333,6 +343,8 @@ public sealed class SpdWorkflowControl : UserControl
             _candidateSource.Text =
                 $"Encoder API {result.ApiVersion} (fixed ref, NOT draft) | {result.TotalParameterChecks} checks: PASS | {crcFirst}\r\n" +
                 $"SHA-256: {stats.Sha256}";
+            _decodeBtn.Enabled = true;
+            _crcBtn.Enabled = true;
             RefreshPacketPreview();
             ImageLoaded?.Invoke(result.SpdData, "Candidate", "Generated reference", result.RawReportJson);
         }
@@ -366,7 +378,9 @@ public sealed class SpdWorkflowControl : UserControl
                 _readbackName = name;
                 _rawHex.Text = SpdConstants.FormatHexDump(data);
                 _readbackSource.Text = $"Imported readback: {name} | Offline (not UART RX) | {crcFirst}\r\nSHA-256: {stats.Sha256}";
-                RefreshDecoderPreview();
+                _decodeBtn.Enabled = true;
+                _crcBtn.Enabled = true;
+                RunIndependentDecoder();
                 ImageLoaded?.Invoke(data, "Readback", name, null);
             }
             RefreshPacketPreview();
@@ -377,23 +391,84 @@ public sealed class SpdWorkflowControl : UserControl
         }
     }
 
-    private void RefreshDecoderPreview()
+    private (byte[]? Data, string Name) GetActiveDecoderSource() =>
+        _readbackImage is not null
+            ? (_readbackImage, _readbackName ?? "Readback BIN")
+            : (_candidateImage, "Generated Reference SPD");
+
+    public void RunIndependentDecoder()
     {
-        if (_readbackImage is null) return;
-        var d = _readbackImage;
-        var stats = SpdCrc.ComputeStatistics(d);
-        string pn = System.Text.Encoding.ASCII.GetString(d, 329, 20).Trim();
+        var (data, name) = GetActiveDecoderSource();
+        if (data is null)
+        {
+            _decoderPreview.Text = "No SPD image loaded. Generate Reference SPD or import a 512-byte BIN.";
+            _exportReportBtn.Enabled = false;
+            return;
+        }
+        try
+        {
+            _lastDecodeResult = PythonEncoderBridge.DecodeImage(data, name);
+            _decoderPreview.Text = _lastDecodeResult.FormattedReport.Replace("\n", "\r\n");
+            _decodeBtn.Enabled = true;
+            _crcBtn.Enabled = true;
+            _exportReportBtn.Enabled = true;
+        }
+        catch (Exception ex)
+        {
+            _lastDecodeResult = null;
+            _exportReportBtn.Enabled = false;
+            _decoderPreview.Text = "DECODER ERROR: " + ex.Message;
+        }
+    }
+
+    private void ValidateDecoderCrc()
+    {
+        RunIndependentDecoder();
+        if (_lastDecodeResult is null) return;
+        var r = _lastDecodeResult;
         _decoderPreview.Text = string.Join("\r\n", [
-            "QTECH SPD FILE INSPECTION (RAW PREVIEW)",
+            "CRC VERIFICATION (Engineer 2 Decoder)",
             "================================================",
-            $"File: {_readbackName} | Size: {d.Length} bytes",
-            $"SHA-256: {stats.Sha256}",
-            $"Byte 0: 0x{d[0]:X2} | Rev (1): 0x{d[1]:X2} | MemType (2): 0x{d[2]:X2} | ModType (3): 0x{d[3]:X2}",
-            $"Density (4): 0x{d[4]:X2} | Org (12): 0x{d[12]:X2} | BusWidth (13): 0x{d[13]:X2}",
-            $"Part Number (329-348): '{pn}'",
-            SpdCrc.InspectCrc(d).ToDisplayString(),
-            "Independent JEDEC Decoder (Engineer 2): PENDING | Production approval: FALSE"
+            $"BASE CRC: {(r.BaseCrcValid ? "PASS" : "FAIL")}",
+            $"Stored: 0x{r.BaseStoredCrc:X4}",
+            $"Calculated: 0x{r.BaseCalculatedCrc:X4}",
+            "",
+            $"MODULE CRC: {(r.ModuleCrcValid ? "PASS" : "FAIL")}",
+            $"Stored: 0x{r.ModuleStoredCrc:X4}",
+            $"Calculated: 0x{r.ModuleCalculatedCrc:X4}",
+            "",
+            "CRC PASS does not establish production approval."
         ]);
+    }
+
+    private void ExportDecoderReport()
+    {
+        RunIndependentDecoder();
+        var (data, _) = GetActiveDecoderSource();
+        if (_lastDecodeResult is null || data is null) return;
+
+        using var dlg = new SaveFileDialog
+        {
+            Title = "Export Independent Decoder Report",
+            FileName = "qtech_decoder_report.txt",
+            Filter = "Complete 512-Byte Text Report (*.txt)|*.txt|JSON Report (*.json)|*.json"
+        };
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        try
+        {
+            if (File.Exists(dlg.FileName))
+                throw new IOException("Refusing to overwrite existing file: " + dlg.FileName);
+            string ext = Path.GetExtension(dlg.FileName).ToLowerInvariant();
+            string content = ext == ".json"
+                ? _lastDecodeResult.RawReportJson
+                : _lastDecodeResult.Complete512ByteTxtReport;
+            File.WriteAllText(dlg.FileName, content);
+            MessageBox.Show(this, $"Report exported:\r\n{dlg.FileName}", "Report Exported", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Export Failed", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 
     private void RefreshPacketPreview()
