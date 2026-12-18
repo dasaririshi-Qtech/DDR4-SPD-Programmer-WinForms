@@ -50,7 +50,7 @@ public sealed class SystemIntegrationControl : UserControl
         guiCard.AutoSize = true;
         guiCard.Controls.Add(QtechTheme.SubLabel(
             "Application: QTECH SPD EEPROM Programmer V2.0 (C# .NET WinForms, 7 tabs active)\r\n" +
-            "Verified runtime: Python Encoder bridge (Encoder/src/encoder_api.py), Interactive 16x32 Byte Inspector, " +
+            "Verified runtime: Native C# Encoder (Encoder/CSharp/QTech.DDR4.Encoder.csproj) + Python Encoder bridge, Interactive 16x32 Byte Inspector, " +
             "Virtual EEPROM simulation, SPD Comparison, and PC-side UART protocol engine (SpdProtocol.cs — offline preview only).\r\n" +
             "Verified runtime also includes Engineer 2 Independent Decoder (GUI/decoder_bridge.py).\r\n" +
             "Pending integration: Physical TM4C1294 serial/I2C transport, UART protocol alignment, and hardware/production authorization."));

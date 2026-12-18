@@ -153,7 +153,7 @@ public sealed class SpdWorkflowControl : UserControl
         refBox.Controls.Add(QtechTheme.SubLabel(
             "DDR4 SO-DIMM | 16 GiB | 3200 MT/s | 1Rx8 | 8x 16 Gib DRAM | 64-bit Bus\r\n" +
             $"Proposed DRAM: {SpdConstants.TargetDram} | Proposed EEPROM: {SpdConstants.TargetEeprom} | Controller: {SpdConstants.TargetController}\r\n" +
-            "512-byte provisional SPD via Encoder/src/encoder_api.py (Production & Physical Programming: FALSE)"));
+            "512-byte provisional SPD via native Encoder/CSharp/src/EncoderApi.cs (parity-checked with Python) (Production & Physical Programming: FALSE)"));
         configStack.Controls.Add(refBox);
 
         _capacityLabel = QtechTheme.SubLabel("Live Draft Capacity Calculator: 16 GiB (8 x 16 Gib, 64-bit, 1Rx8) — PASS", QtechTheme.Success, true);
@@ -334,14 +334,14 @@ public sealed class SpdWorkflowControl : UserControl
     {
         try
         {
-            var result = PythonEncoderBridge.GenerateReference();
+            var result = NativeCSharpEncoderBridge.GenerateReference();
             _candidateImage = result.SpdData;
             _encodedHex.Text = SpdConstants.FormatHexDump(result.SpdData);
             var stats = SpdCrc.ComputeStatistics(result.SpdData);
             var crc = SpdCrc.InspectCrc(result.SpdData);
             string crcFirst = crc.ToDisplayString().Split(Environment.NewLine)[0];
             _candidateSource.Text =
-                $"Encoder API {result.ApiVersion} (fixed ref, NOT draft) | {result.TotalParameterChecks} checks: PASS | {crcFirst}\r\n" +
+                $"C# Encoder API {result.ApiVersion} (native DLL, fixed ref, NOT draft) | {result.TotalParameterChecks} checks: PASS | {crcFirst}\r\n" +
                 $"SHA-256: {stats.Sha256}";
             _decodeBtn.Enabled = true;
             _crcBtn.Enabled = true;

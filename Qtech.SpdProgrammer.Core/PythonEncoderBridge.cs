@@ -174,9 +174,9 @@ print(json.dumps({
         {
             (
                 Name: "Encoder",
-                Owner: "Engineer 1 - Encoder (Encoder/src/encoder_api.py)",
+                Owner: "Engineer 1 - Encoder (Python API + Native C# Encoder/CSharp)",
                 Expected: new[] { "load_configuration", "generate_spd", "generate_report", "export_spd", "get_encoder_info" },
-                Runtime: "Verified offline via Python bridge for fixed provisional 16 GiB DDR4-3200 SO-DIMM reference profile (35 parameter checks, 310 Encoder tests). Arbitrary draft encoding not supported.",
+                Runtime: "Linked natively via ProjectReference to Encoder/CSharp/QTech.DDR4.Encoder.csproj (311 MSTest passed) and parity-checked against Python Encoder/src/encoder_api.py (310 pytest passed). Arbitrary draft encoding not supported.",
                 Pending: "Arbitrary GUI configuration encoding; production authorization (FALSE)."
             ),
             (

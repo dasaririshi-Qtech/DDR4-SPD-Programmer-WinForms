@@ -193,4 +193,21 @@ public class CoreTests
         Assert.True(decoder.FoundFunctions.ContainsKey("decode_spd"));
         Assert.True(decoder.FoundFunctions.ContainsKey("validate_spd"));
     }
+
+    [Fact]
+    public void NativeCSharpEncoder_MatchesPythonEncoderByteForByte()
+    {
+        var csharp = NativeCSharpEncoderBridge.GenerateReference();
+        var python = PythonEncoderBridge.GenerateReference();
+
+        Assert.Equal(512, csharp.SpdData.Length);
+        Assert.Equal(python.SpdData, csharp.SpdData);
+        Assert.Equal(
+            "ea602b3b3c9d9232e31c694d2908b8c479e1a9f50e3feabf089882e5883f89c3",
+            SpdCrc.ComputeStatistics(csharp.SpdData).Sha256);
+        Assert.True(SpdCrc.InspectCrc(csharp.SpdData).BaseMatch);
+        Assert.Equal((ushort)0x868F, SpdCrc.InspectCrc(csharp.SpdData).CalculatedBaseCrc);
+        Assert.False(csharp.ProductionAuthorized);
+        Assert.False(csharp.PhysicalProgrammingAuthorized);
+    }
 }
