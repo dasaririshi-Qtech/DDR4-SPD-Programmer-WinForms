@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Qtech.SpdProgrammer.Core/Qtech.SpdProgrammer.Core.csproj" />
+  <Project Path="Qtech.SpdProgrammer.Tests/Qtech.SpdProgrammer.Tests.csproj" />
+  <Project Path="Qtech.SpdProgrammer.WinForms/Qtech.SpdProgrammer.WinForms.csproj" />
+</Solution>
